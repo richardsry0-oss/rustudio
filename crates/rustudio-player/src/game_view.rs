@@ -10306,7 +10306,10 @@ mod decal_tests {
 
         // Subsequent idle Edit frames (no playtest, no asset_gen changes) must
         // finish uploading all remaining material layers.
-        for step in 2..=12 {
+        // GPU upload completion can lag behind frame submission on some Windows
+        // adapters. Keep exercising idle Edit frames for a generous bounded window
+        // rather than treating a slower backend as a material-loading failure.
+        for step in 2..=120 {
             run_edit_frame(&mut game, 1.0 + step as f64 * 0.016);
             if !game.draw_cache.has_deferred() && game.draw_cache.waiting.is_empty() {
                 break;

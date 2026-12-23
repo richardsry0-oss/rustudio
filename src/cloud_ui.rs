@@ -397,6 +397,8 @@ pub struct CloudUi {
     icon_images: Vec<(u64, egui::ColorImage)>,
     icons_asked: HashSet<u64>,
     expanded: HashSet<u64>,
+    /// Draft names for creating sub-places in the Roblox experience picker.
+    create_place_names: HashMap<u64, String>,
     /// The place whose versions are shown: (place id, name).
     versions_of: Option<(u64, String)>,
     versions: HashMap<u64, Result<Vec<VersionInfo>, String>>,
@@ -843,6 +845,7 @@ impl CloudUi {
             icon_images: Vec::new(),
             icons_asked: HashSet::new(),
             expanded: HashSet::new(),
+            create_place_names: HashMap::new(),
             versions_of: None,
             versions: HashMap::new(),
             version_input: String::new(),
@@ -928,6 +931,7 @@ impl CloudUi {
         self.versions.clear();
         self.versions_of = None;
         self.expanded.clear();
+        self.create_place_names.clear();
         self.icons_asked.retain(|id| self.icons.contains_key(id));
     }
 
@@ -6098,6 +6102,24 @@ impl Editor {
                         }
                     }
                 }
+                PickerDo::CreatePlace(universe, name) => {
+                    let api = self.cloud.factory(client.clone());
+                    self.cloud.spawn(api, move |a, tx| {
+                        let result = a.ok_or_else(CloudUi::signed_out).and_then(|a| {
+                            a.create_place(universe, &name)
+                                .map_err(|e| e.0)
+                                .and_then(|place_id| a.places(universe).map(|places| (place_id, places)).map_err(|e| e.0))
+                        });
+                        match result {
+                            Ok((place_id, places)) => {
+                                let _ = tx.send(Msg::Places(universe, Ok(places)));
+                                let _ = tx.send(Msg::Log(Level::Info, format!("Created place {name} (ID {place_id}) in experience {universe}.")));
+                            }
+                            Err(error) => { let _ = tx.send(Msg::Log(Level::Error, format!("Could not create place: {error}"))); }
+                        }
+                    });
+                    self.cloud.create_place_names.remove(&universe);
+                }
                 PickerDo::Icons(ids) => {
                     let api = self.cloud.factory(client.clone());
                     self.cloud.request_icons(api, ids);
@@ -6595,6 +6617,7 @@ enum PickerDo {
     Forget(u64),
     Account,
     More(ExperienceSource),
+    CreatePlace(u64, String),
 }
 
 const PICKER_ROW_H: f32 = 64.0;
@@ -6912,9 +6935,10 @@ fn experience_list(
         }
         return;
     }
+    let exps = exps.clone();
     let row_stride = PICKER_ROW_H + 6.0;
     let mut visible: Vec<u64> = Vec::new();
-    for e in exps {
+    for e in &exps {
         let expanded = c.expanded.contains(&e.id);
         let probe = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), row_stride));
 

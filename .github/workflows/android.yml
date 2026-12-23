@@ -1,6 +1,6 @@
 name: Android APK
 
-# Manual trigger plus a one-time workflow-file change trigger for the requested build.
+# Manual trigger plus a workflow-file change trigger for the requested build.
 on:
   push:
     branches: [main]

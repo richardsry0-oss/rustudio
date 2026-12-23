@@ -6935,7 +6935,7 @@ fn experience_list(
         }
         return;
     }
-    let exps = exps.clone();
+    let exps = exps.to_vec();
     let row_stride = PICKER_ROW_H + 6.0;
     let mut visible: Vec<u64> = Vec::new();
     for e in &exps {
@@ -6979,6 +6979,7 @@ fn experience_list(
 
         if expanded {
             ui.add_space(4.0);
+            let places_result = c.places.get(&e.id).cloned();
             let dark = theme::is_dark();
             egui::Frame::new()
                 .fill(if dark { theme::bg() } else { theme::panel_alt().gamma_multiply(0.55) })
@@ -6986,7 +6987,7 @@ fn experience_list(
                 .corner_radius(egui::CornerRadius::same(7))
                 .inner_margin(egui::Margin::symmetric(12, 6))
                 .outer_margin(egui::Margin { left: 20, right: 0, top: 0, bottom: 2 })
-                .show(ui, |ui| match c.places.get(&e.id) {
+                .show(ui, |ui| match places_result.as_ref() {
                     Some(Ok(ps)) if ps.is_empty() => {
                         ui.horizontal(|ui| {
                             ui.add(egui::Spinner::new().size(12.0));

@@ -5869,7 +5869,16 @@ impl Game {
     fn character_spawn_point(&self) -> (Vec3, f32, f32) {
         // Test Here: where the camera was when the test started.
         if let Some(p) = self.play_here {
-            return (p, 0.0, 0.0);
+            // Face the way the camera was looking, not a fixed direction.
+            let yaw = self.play.as_ref().map_or(0.0, |s| {
+                let look = s.saved_cam.forward();
+                if look.x.abs() + look.z.abs() > 1e-4 {
+                    (-look.x).atan2(-look.z)
+                } else {
+                    s.saved_cam.yaw
+                }
+            });
+            return (p, yaw, 0.0);
         }
         let d = &self.doc;
         // A team player spawns on a Neutral spawn or one in the team's colour.
@@ -6521,6 +6530,13 @@ impl Game {
                                 mech::CAMERA_TYPE_CUSTOM,
                             )),
                         );
+                        // Start behind the character, facing its way, tilted
+                        // slightly down (not at the editor camera's angle).
+                        let focus = Vec3::new(start.x, root_y + 1.5, start.z);
+                        let rot = Mat3::from_rotation_y(start_yaw) * Mat3::from_rotation_x(-0.26);
+                        let eye = focus - rot * Vec3::NEG_Z * 12.5;
+                        rt.apply_prop(cam, "CFrame", Variant::CFrame(Xform { pos: eye, rot }.to_cframe()));
+                        rt.apply_prop(cam, "Focus", Variant::CFrame(Xform { pos: focus, rot: Mat3::IDENTITY }.to_cframe()));
                     }
                 }
                 player_signal(rt, cp, PlayerSignal::CharacterAdded, cm);

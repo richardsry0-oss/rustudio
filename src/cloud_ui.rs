@@ -397,6 +397,8 @@ pub struct CloudUi {
     icon_images: Vec<(u64, egui::ColorImage)>,
     icons_asked: HashSet<u64>,
     expanded: HashSet<u64>,
+    /// Draft names for creating sub-places in the Roblox experience picker.
+    create_place_names: HashMap<u64, String>,
     /// The place whose versions are shown: (place id, name).
     versions_of: Option<(u64, String)>,
     versions: HashMap<u64, Result<Vec<VersionInfo>, String>>,
@@ -843,6 +845,7 @@ impl CloudUi {
             icon_images: Vec::new(),
             icons_asked: HashSet::new(),
             expanded: HashSet::new(),
+            create_place_names: HashMap::new(),
             versions_of: None,
             versions: HashMap::new(),
             version_input: String::new(),
@@ -928,6 +931,7 @@ impl CloudUi {
         self.versions.clear();
         self.versions_of = None;
         self.expanded.clear();
+        self.create_place_names.clear();
         self.icons_asked.retain(|id| self.icons.contains_key(id));
     }
 
@@ -6098,6 +6102,24 @@ impl Editor {
                         }
                     }
                 }
+                PickerDo::CreatePlace(universe, name) => {
+                    let api = self.cloud.factory(client.clone());
+                    self.cloud.spawn(api, move |a, tx| {
+                        let result = a.ok_or_else(CloudUi::signed_out).and_then(|a| {
+                            a.create_place(universe, &name)
+                                .map_err(|e| e.0)
+                                .and_then(|place_id| a.places(universe).map(|places| (place_id, places)).map_err(|e| e.0))
+                        });
+                        match result {
+                            Ok((place_id, places)) => {
+                                let _ = tx.send(Msg::Places(universe, Ok(places)));
+                                let _ = tx.send(Msg::Log(Level::Info, format!("Created place {name} (ID {place_id}) in experience {universe}.")));
+                            }
+                            Err(error) => { let _ = tx.send(Msg::Log(Level::Error, format!("Could not create place: {error}"))); }
+                        }
+                    });
+                    self.cloud.create_place_names.remove(&universe);
+                }
                 PickerDo::Icons(ids) => {
                     let api = self.cloud.factory(client.clone());
                     self.cloud.request_icons(api, ids);
@@ -6595,6 +6617,7 @@ enum PickerDo {
     Forget(u64),
     Account,
     More(ExperienceSource),
+    CreatePlace(u64, String),
 }
 
 const PICKER_ROW_H: f32 = 64.0;
@@ -6884,7 +6907,7 @@ fn date(iso: &str) -> &str {
 
 fn experience_list(
     ui: &mut egui::Ui,
-    c: &CloudUi,
+    c: &mut CloudUi,
     src: ExperienceSource,
     empty_icon: &str,
     empty_title: &str,
@@ -6912,9 +6935,10 @@ fn experience_list(
         }
         return;
     }
+    let exps = exps.to_vec();
     let row_stride = PICKER_ROW_H + 6.0;
     let mut visible: Vec<u64> = Vec::new();
-    for e in exps {
+    for e in &exps {
         let expanded = c.expanded.contains(&e.id);
         let probe = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), row_stride));
 
@@ -6955,6 +6979,7 @@ fn experience_list(
 
         if expanded {
             ui.add_space(4.0);
+            let places_result = c.places.get(&e.id).cloned();
             let dark = theme::is_dark();
             egui::Frame::new()
                 .fill(if dark { theme::bg() } else { theme::panel_alt().gamma_multiply(0.55) })
@@ -6962,7 +6987,7 @@ fn experience_list(
                 .corner_radius(egui::CornerRadius::same(7))
                 .inner_margin(egui::Margin::symmetric(12, 6))
                 .outer_margin(egui::Margin { left: 20, right: 0, top: 0, bottom: 2 })
-                .show(ui, |ui| match c.places.get(&e.id) {
+                .show(ui, |ui| match places_result.as_ref() {
                     Some(Ok(ps)) if ps.is_empty() => {
                         ui.horizontal(|ui| {
                             ui.add(egui::Spinner::new().size(12.0));
@@ -7012,6 +7037,16 @@ fn experience_list(
                                 todo.push(PickerDo::Open(p.id, None));
                             }
                         }
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            let draft = c.create_place_names.entry(e.id).or_default();
+                            ui.add(egui::TextEdit::singleline(draft)
+                                .desired_width((ui.available_width() - 100.0).max(90.0))
+                                .hint_text("New place name"));
+                            if ui.add_enabled(!draft.trim().is_empty(), egui::Button::new("+ Add Place")).clicked() {
+                                todo.push(PickerDo::CreatePlace(e.id, draft.trim().to_owned()));
+                            }
+                        });
                     }
                     Some(Err(err)) => {
                         ui.label(RichText::new(err).size(12.0).color(theme::error()));

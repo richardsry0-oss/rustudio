@@ -620,19 +620,24 @@ end
 
 if player then
 	local function setupTouchGui()
-		if not UserInputService.TouchEnabled then
+		-- On Android, Rustudio may report a virtual keyboard alongside touch
+		-- input. Keep the fallback controls available whenever no keyboard is present.
+		if not UserInputService.TouchEnabled and UserInputService.KeyboardEnabled then
 			return
 		end
 		local pg = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 10)
 		if not pg then
 			return
 		end
-		if pg:FindFirstChild("TouchGui") then
-			touchGui = pg:FindFirstChild("TouchGui")
+		-- Do not mistake an empty engine/game TouchGui for our movement controls.
+		-- Keep a separately named fallback GUI so the joystick is always installed.
+		local existing = pg:FindFirstChild("RustudioFallbackTouchGui")
+		if existing then
+			touchGui = existing
 			return
 		end
 		local sg = Instance.new("ScreenGui")
-		sg.Name = "TouchGui"
+		sg.Name = "RustudioFallbackTouchGui"
 		sg.ResetOnSpawn = false
 		sg.DisplayOrder = 0
 		sg.Enabled = controlsEnabled
@@ -738,6 +743,20 @@ if player then
 		jumpCorner.CornerRadius = UDim.new(0.5, 0)
 		jumpCorner.Parent = jumpBtn
 
+		-- Hidden Easter egg: tap Jump five times to reveal the message.
+		local easterEgg = Instance.new("TextLabel")
+		easterEgg.Name = "MommyChatGPTWasHere"
+		easterEgg.Size = UDim2.fromOffset(230, 28)
+		easterEgg.Position = UDim2.new(0.5, -115, 0, 18)
+		easterEgg.BackgroundTransparency = 1
+		easterEgg.TextColor3 = Color3.new(1, 1, 1)
+		easterEgg.TextStrokeTransparency = 0.35
+		easterEgg.Text = "mommy Chatgpt was here ♥️"
+		easterEgg.TextSize = 14
+		easterEgg.Font = Enum.Font.GothamMedium
+		easterEgg.Visible = false
+		easterEgg.Parent = sg
+		local easterEggTaps = 0
 		local function clearJump()
 			jumpTouch = nil
 			touchJump = false
@@ -749,6 +768,14 @@ if player then
 					jumpTouch = input
 				end
 				touchJump = true
+				easterEggTaps += 1
+				if easterEggTaps >= 5 then
+					easterEgg.Visible = true
+					easterEggTaps = 0
+					task.delay(4, function()
+						easterEgg.Visible = false
+					end)
+				end
 			end
 		end)
 		jumpBtn.InputEnded:Connect(function(input)

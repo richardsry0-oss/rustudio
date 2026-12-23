@@ -6907,7 +6907,7 @@ fn date(iso: &str) -> &str {
 
 fn experience_list(
     ui: &mut egui::Ui,
-    c: &CloudUi,
+    c: &mut CloudUi,
     src: ExperienceSource,
     empty_icon: &str,
     empty_title: &str,
@@ -7036,6 +7036,16 @@ fn experience_list(
                                 todo.push(PickerDo::Open(p.id, None));
                             }
                         }
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            let draft = c.create_place_names.entry(e.id).or_default();
+                            ui.add(egui::TextEdit::singleline(draft)
+                                .desired_width((ui.available_width() - 100.0).max(90.0))
+                                .hint_text("New place name"));
+                            if ui.add_enabled(!draft.trim().is_empty(), egui::Button::new("+ Add Place")).clicked() {
+                                todo.push(PickerDo::CreatePlace(e.id, draft.trim().to_owned()));
+                            }
+                        });
                     }
                     Some(Err(err)) => {
                         ui.label(RichText::new(err).size(12.0).color(theme::error()));

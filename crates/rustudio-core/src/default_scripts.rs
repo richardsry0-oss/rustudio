@@ -837,10 +837,16 @@ if player then
 			end
 		end
 
+	end)
+
+	-- Input and character movement run first. Match Roblox's camera phase so
+	-- this fallback camera is the final writer of the view for the frame.
+	RunService:BindToRenderStep("CameraRenderUpdate", Enum.RenderPriority.Camera.Value, function()
 		local cam = workspace.CurrentCamera
 		if not cam or cam.CameraType ~= Enum.CameraType.Custom then
 			return
 		end
+		local ch = player.Character
 		local root = ch and (ch:FindFirstChild("HumanoidRootPart") or ch.PrimaryPart or ch:FindFirstChild("Torso") or ch:FindFirstChild("UpperTorso"))
 		if not root then
 			return
@@ -2272,6 +2278,8 @@ mod tests {
         assert!(src.contains("function Controls:Disable()"));
         assert!(src.contains("function Controls:Enable("));
         assert!(src.contains("function PlayerModule:GetCameras()"));
+        assert!(src.contains("RunService:BindToRenderStep(\"CameraRenderUpdate\", Enum.RenderPriority.Camera.Value"));
+        assert!(src.contains("cam.CFrame = CFrame.lookAt(pos, focus)"));
         assert!(src.contains("TouchGui"));
         // Idempotent on second call.
         assert!(insert_fallback_player_scripts(&mut d).is_empty());
